@@ -1,0 +1,452 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coffee Monitor - Gunungsari</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f5efe6;
+  color: #3e2723;
+}
+
+header {
+  background:
+    linear-gradient(rgba(45,25,15,.7),rgba(45,25,15,.7)),
+    url("https://images.unsplash.com/photo-1447933601403-0c6688de566e?auto=format&fit=crop&w=1400&q=80");
+  background-size: cover;
+  background-position: center;
+  color: white;
+  text-align: center;
+  padding: 50px 15px;
+}
+
+header h1 {
+  margin: 0;
+  font-size: 34px;
+  letter-spacing: 2px;
+}
+
+.container {
+  max-width: 1100px;
+  margin: 25px auto;
+  padding: 0 18px;
+}
+
+.section-title {
+  color: #5d4037;
+  margin-top: 30px;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(220px,1fr));
+  gap: 15px;
+}
+
+.card {
+  background: white;
+  padding: 22px;
+  border-radius: 12px;
+  box-shadow: 0 3px 10px rgba(0,0,0,.08);
+}
+
+.card h3 { color: #795548; }
+
+.value {
+  font-size: 32px;
+  font-weight: bold;
+  margin: 12px 0;
+}
+
+.status {
+  display: inline-block;
+  padding: 9px 18px;
+  border-radius: 20px;
+  font-weight: bold;
+  background: #eee;
+  color: #555;
+}
+
+.connection {
+  display: inline-block;
+  padding: 9px 16px;
+  border-radius: 20px;
+  background: #eee;
+  color: #555;
+  font-size: 13px;
+  font-weight: bold;
+}
+
+.chart-box {
+  background: white;
+  padding: 20px;
+  border-radius: 12px;
+  box-shadow: 0 3px 10px rgba(0,0,0,.08);
+}
+
+.info {
+  background: white;
+  padding: 18px;
+  border-left: 5px solid #8d6e63;
+  border-radius: 8px;
+  line-height: 1.8;
+}
+
+.warning {
+  background: #fff3e0;
+  padding: 16px;
+  border-left: 5px solid #ef9a00;
+  border-radius: 8px;
+  line-height: 1.6;
+}
+
+.table-wrap {
+  overflow-x: auto;
+  background: white;
+  border-radius: 10px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th, td {
+  padding: 12px;
+  text-align: center;
+  border-bottom: 1px solid #eee;
+}
+
+th {
+  background: #6d4c41;
+  color: white;
+}
+
+button {
+  border: none;
+  padding: 11px 16px;
+  border-radius: 7px;
+  cursor: pointer;
+  color: white;
+  background: #795548;
+  margin: 8px 5px 5px 0;
+}
+
+footer {
+  text-align: center;
+  padding: 22px;
+  margin-top: 35px;
+  background: #4e342e;
+  color: white;
+}
+
+@media(max-width:600px) {
+  header h1 { font-size: 27px; }
+  table { font-size: 12px; }
+  th, td { padding: 8px 5px; }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>COFFEE MONITOR</h1>
+  <p>Monitoring Suhu dan Kelembapan Tempat Penyimpanan Kopi</p>
+  <p>Dusun Gunungsari</p>
+  <span class="connection" id="koneksi">MENGHUBUNGKAN MQTT...</span>
+</header>
+
+<div class="container">
+
+  <h2 class="section-title">Monitoring Kondisi Ruangan</h2>
+
+  <div class="cards">
+    <div class="card">
+      <h3>Suhu Ruangan</h3>
+      <div class="value" id="suhu">-- °C</div>
+    </div>
+
+    <div class="card">
+      <h3>Kelembapan Udara</h3>
+      <div class="value" id="kelembapan">-- %</div>
+    </div>
+
+    <div class="card">
+      <h3>Status Kondisi</h3>
+      <div class="status" id="status">MENUNGGU DATA</div>
+      <p id="keterangan">Menunggu pembacaan sensor ESP32.</p>
+    </div>
+  </div>
+
+  <h2 class="section-title">Grafik Monitoring</h2>
+
+  <div class="chart-box">
+    <canvas id="grafik"></canvas>
+  </div>
+
+  <h2 class="section-title">Riwayat Monitoring</h2>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>No.</th>
+          <th>Waktu</th>
+          <th>Suhu</th>
+          <th>Kelembapan</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="riwayat"></tbody>
+    </table>
+  </div>
+
+  <button onclick="downloadCSV()">Download Data CSV</button>
+  <button onclick="resetData()">Reset Riwayat</button>
+
+  <h2 class="section-title">Informasi Sistem</h2>
+
+  <div class="info">
+    <b>Nama Sistem:</b> Coffee Monitor<br>
+    <b>Lokasi:</b> Dusun Gunungsari<br>
+    <b>Mikrokontroler:</b> ESP32 DevKit V1 (simulasi)<br>
+    <b>Sensor:</b> DHT22 (simulasi)<br>
+    <b>Protokol:</b> MQTT melalui HiveMQ<br>
+    <b>Topic:</b> gunungsari/coffee/data<br>
+    <b>Sumber Data:</b> Pembacaan sensor DHT22 melalui ESP32
+  </div>
+
+  <h2 class="section-title">Keterangan Parameter</h2>
+
+  <div class="warning">
+    Batas suhu dan kelembapan pada prototipe ini merupakan
+    parameter simulasi sementara, bukan standar penyimpanan kopi.
+    Penetapan nilai yang sesuai memerlukan kajian literatur dan
+    validasi melalui wawancara serta observasi.
+  </div>
+
+</div>
+
+<footer>
+  COFFEE MONITOR | PROTOTIPE MONITORING KOPI<br>
+  Dusun Gunungsari
+</footer>
+
+<script>
+const TOPIC = "gunungsari/coffee/data";
+
+let nomor = 0;
+let dataRiwayat = [];
+
+const waktuLabel = [];
+const dataSuhu = [];
+const dataKelembapan = [];
+
+const grafik = new Chart(
+  document.getElementById("grafik"),
+  {
+    type: "line",
+    data: {
+      labels: waktuLabel,
+      datasets: [
+        {
+          label: "Suhu (°C)",
+          data: dataSuhu,
+          borderColor: "#795548",
+          tension: 0.3
+        },
+        {
+          label: "Kelembapan (%)",
+          data: dataKelembapan,
+          borderColor: "#558b2f",
+          tension: 0.3
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      scales: {
+        y: { beginAtZero: true }
+      }
+    }
+  }
+);
+
+function tampilkanData(data) {
+  if (
+    typeof data.suhu !== "number" ||
+    typeof data.kelembapan !== "number" ||
+    !["NORMAL", "PERHATIAN", "BAHAYA"].includes(data.status)
+  ) {
+    console.log("Format data tidak sesuai:", data);
+    return;
+  }
+
+  document.getElementById("suhu").textContent =
+    data.suhu.toFixed(1) + " °C";
+
+  document.getElementById("kelembapan").textContent =
+    data.kelembapan.toFixed(1) + " %";
+
+  const statusBox = document.getElementById("status");
+  const panel = statusBox;
+  const keterangan = document.getElementById("keterangan");
+
+  statusBox.textContent = data.status;
+
+  if (data.status === "BAHAYA") {
+    panel.style.background = "#ffcdd2";
+    panel.style.color = "#b71c1c";
+    keterangan.textContent = "Kondisi mencapai batas bahaya simulasi.";
+  } else if (data.status === "PERHATIAN") {
+    panel.style.background = "#fff3e0";
+    panel.style.color = "#e65100";
+    keterangan.textContent = "Kondisi perlu diperhatikan.";
+  } else {
+    panel.style.background = "#dcedc8";
+    panel.style.color = "#33691e";
+    keterangan.textContent = "Kondisi dalam batas simulasi normal.";
+  }
+
+  const waktu = new Date().toLocaleTimeString("id-ID");
+
+  nomor++;
+
+  const catatan = {
+    nomor: nomor,
+    waktu: waktu,
+    suhu: data.suhu,
+    kelembapan: data.kelembapan,
+    status: data.status
+  };
+
+  dataRiwayat.push(catatan);
+
+  const baris = document.createElement("tr");
+
+  [catatan.nomor, catatan.waktu, catatan.suhu,
+   catatan.kelembapan, catatan.status].forEach(nilai => {
+    const sel = document.createElement("td");
+    sel.textContent = nilai;
+    baris.appendChild(sel);
+  });
+
+  document.getElementById("riwayat").appendChild(baris);
+
+  waktuLabel.push(waktu);
+  dataSuhu.push(data.suhu);
+  dataKelembapan.push(data.kelembapan);
+
+  if (waktuLabel.length > 10) {
+    waktuLabel.shift();
+    dataSuhu.shift();
+    dataKelembapan.shift();
+  }
+
+  grafik.update();
+}
+
+function downloadCSV() {
+  if (dataRiwayat.length === 0) {
+    alert("Belum ada data monitoring.");
+    return;
+  }
+
+  let csv = "No,Waktu,Suhu,Kelembapan,Status\n";
+
+  dataRiwayat.forEach(d => {
+    csv += `${d.nomor},${d.waktu},${d.suhu},${d.kelembapan},${d.status}\n`;
+  });
+
+  const blob = new Blob(["\uFEFF" + csv], {
+    type: "text/csv;charset=utf-8;"
+  });
+
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "Riwayat_Monitoring_Kopi.csv";
+  link.click();
+
+  URL.revokeObjectURL(link.href);
+}
+
+function resetData() {
+  dataRiwayat = [];
+  nomor = 0;
+
+  document.getElementById("riwayat").innerHTML = "";
+
+  waktuLabel.length = 0;
+  dataSuhu.length = 0;
+  dataKelembapan.length = 0;
+
+  grafik.update();
+}
+
+// Koneksi MQTT melalui WebSocket aman
+const client = mqtt.connect(
+  "wss://broker.hivemq.com:8884/mqtt",
+  {
+    clientId: "CoffeeDashboard_" +
+      Math.random().toString(16).slice(2, 10),
+    clean: true,
+    connectTimeout: 10000,
+    reconnectPeriod: 3000
+  }
+);
+
+client.on("connect", function() {
+  const badge = document.getElementById("koneksi");
+
+  badge.textContent = "● MQTT TERHUBUNG";
+  badge.style.background = "#dcedc8";
+  badge.style.color = "#33691e";
+
+  client.subscribe(TOPIC, function(error) {
+    if (error) {
+      console.log("Gagal subscribe:", error);
+    } else {
+      console.log("Berhasil subscribe:", TOPIC);
+    }
+  });
+});
+
+client.on("message", function(topic, message) {
+  if (topic !== TOPIC) return;
+
+  try {
+    const data = JSON.parse(message.toString());
+    tampilkanData(data);
+  } catch (error) {
+    console.log("Pesan MQTT tidak valid:", error);
+  }
+});
+
+client.on("reconnect", function() {
+  document.getElementById("koneksi").textContent =
+    "MENGHUBUNGKAN ULANG...";
+});
+
+client.on("error", function(error) {
+  console.log("MQTT error:", error);
+});
+
+client.on("close", function() {
+  document.getElementById("koneksi").textContent =
+    "MQTT TERPUTUS";
+});
+</script>
+
+</body>
+</html>
